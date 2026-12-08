@@ -96,6 +96,6 @@ app.get('/api/admin/ingresos', auth, (req, res) => {
   res.json({ mes: 'noviembre', cuotas: 18450, reservasPremium: 214 });
 });
 
-app.listen(CONFIG.PUERTO, () => {
+app.listen(CONFIG.PUERTO, '127.0.0.1', () => {
   console.log(`gymnebula-api escuchando en http://localhost:${CONFIG.PUERTO}`);
 });
