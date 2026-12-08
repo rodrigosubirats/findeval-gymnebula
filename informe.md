@@ -111,9 +111,17 @@ Las severidades de C01, C02 y C04 que se indican a continuación son valoracione
 - Impacto y severidad definitiva, reproducción controlada, commit, reescaneo y verificación: pendientes.
 
 ### C06 — Entrada no confiable como plantilla y HTML
-- Ubicación/flujo: api/server.js, req.query.texto → concatenación → ejs.render → res.send. Evidencia: salida de Get-Content aportada en el hilo (lectura estática).
-- Corrección y prueba propuestas: Usar plantilla fija y salida escapada; comprobar diplomas legítimos y rechazo/neutralización de entradas no confiables.
-- Impacto y severidad definitiva, reproducción controlada, commit, reescaneo y verificación: pendientes.
+- Ubicación/flujo original: api/server.js, GET /api/diploma, req.query.texto → concatenación → ejs.render → res.send. Evidencia: revisión estática T04.4.59.
+- Impacto potencial: interpretación de entrada no confiable como código de plantilla en servidor (SSTI, CWE-1336) y generación de HTML no escapado (XSS, CWE-79). No se ha demostrado explotación del código original. Severidad definitiva pendiente.
+- Corrección aplicada (parche 04): plantilla EJS fija, paso de texto como dato independiente mediante ejs.render(plantilla, { texto }) y escape HTML mediante la expresión EJS de salida escapada. Diff limitado a dos inserciones y dos eliminaciones. Validación sintáctica correcta mediante node --check.
+- Integridad anterior al parche: SHA256 `f7cff1805456cda2f081c2a7c105211e7151908e81c9e5df15d3d43d896b53dc`.
+- Integridad posterior al parche: SHA256 `dbf2640762a50594ffddee9eeab44998ea6ab685bd088ac8ef8689fcb26c8cfb`. Coincidencia comprobada entre Windows, archivo transferido y archivo instalado en APP-GYM.
+- Despliegue: respaldo verificado en `/var/backups/gymnebula-T04.4.68/server.js`, transferencia SCP, comprobación de integridad, instalación con propietario root:root y modo solicitado 0644. Reinicio de gymnebula-api.service y estado active. Evidencias T04.4.67–73.
+- Regresión funcional (T04.4.74): GET /api/diploma con texto Rodrigo devuelve HTTP 200, Content-Type text/html y el diploma esperado.
+- Verificación de escape HTML (T04.4.75): entrada de prueba `<b>Rodrigo</b>` devuelta como `&lt;b&gt;Rodrigo&lt;/b&gt;`, HTTP 200. Neutralización acreditada para la entrada ensayada.
+- Verificación estática posterior (T04.4.76): el código desplegado confirma la separación entre plantilla y datos.
+- Commit local: `cd0b058e4747f111f8e59ec0a322cea87e7841ea`, 08/12/2026. Repositorio limpio y siete commits por delante de origin/main en T04.4.79. Push pendiente.
+- Estado: corrección de código aplicada, desplegada y verificada mediante regresión funcional, escape HTML y revisión estática. Pendientes prueba dinámica específica de SSTI, actualización de EJS, reescaneos aplicables y valoración definitiva de severidad. No se declara seguridad integral del componente.
 
 ### C07 — Política CORS amplia e incoherente
 - Ubicación/flujo: api/server.js, app.use: origen *, credenciales true. Evidencia: salida de Get-Content aportada en el hilo (lectura estática).
@@ -166,7 +174,7 @@ Observaciones de diseño y funcionamiento: el app.listen original no fija host (
 
 Frontend: base API por defecto localhost:3000 (puede existir override; HTML original no lo establece); adaptar a proxy del mismo origen y separar ingresos de SPA pública. La restauración automática basada en token guardado y catálogo público no valida sesión por sí sola. textContent y encodeURIComponent aparecen en otros flujos; la codificación de URL no evita el uso de entrada como plantilla EJS en C06. No se ha ejecutado el frontend ni probado estas hipótesis.
 
-HTML usa eventos onclick en línea y enlace administrativo visible; adaptar a listeners y administración separada. CSS local sin recursos externos. .gitignore incluye .env, pero no protege secretos ya versionados; revisar exclusiones antes de incorporar configuraciones. Estado Git inicial comprobado sin cambios versionados y con informe.md no seguido. Estado observado 08/12: main adelantada cinco commits, informe.md sigue sin seguimiento; push pendiente.
+HTML usa eventos onclick en línea y enlace administrativo visible; adaptar a listeners y administración separada. CSS local sin recursos externos. .gitignore incluye .env, pero no protege secretos ya versionados; revisar exclusiones antes de incorporar configuraciones. Estado Git inicial comprobado sin cambios versionados y con informe.md no seguido. Estado observado 08/12/2026 (T04.4.79): main adelantada siete commits respecto a origin/main y árbol de trabajo limpio tras el commit del parche 04. El informe.md está versionado desde el commit ef994cb y actualmente en actualización documental. Push pendiente.
 
 ## 5. Correcciones y pruebas de regresión
 
@@ -177,15 +185,16 @@ HTML usa eventos onclick en línea y enlace administrativo visible; adaptar a li
 | `c9ccead` | Incorporar lockfile inicial | Hash verificado; T04-APP-08/10; no es remediación de dependencias |
 | `cadface` | Restringir listener a loopback para integración | ss local, salud/clases HTTP200; T04-APP-11/12/15 |
 | `a7f6b31` | C04: imponer rol cliente en registro público | Sintaxis, hash, despliegue, dos pruebas posteriores, limpieza; T04-APP-19–25 |
+| `cd0b058` | C06: separar plantilla EJS de entrada no confiable y aplicar escape HTML | Sintaxis, respaldo, integridad, despliegue, regresión funcional, escape HTML y revisión estática; T04.4.59–79 |
 
 Todos los commits anteriores se observaron en el fork local; no se ha realizado push nuevo. No se modifica el original. Los cambios de configuración de servicios/BD se documentan aparte en la memoria técnica y el CONTROL; no se atribuyen a commits de código que no los contienen.
 
 La API se ejecuta mediante systemd con cuenta gymnebula, sin capacidades efectivas y NoNewPrivs=1 en la comprobación estable T04-APP-15; enable acreditado T04-APP-16. No se ha ensayado reinicio completo de VM ni restauración. Las pruebas manuales y el script puntual de registro/login no constituyen todavía la suite versionada de pruebas unitarias e integración exigida por el requisito 11. Reescaneos SCA/SAST/DAST aplicables pendientes.
 
 ## 6. Riesgos residuales y tareas pendientes
-- C06: tratamiento de entrada no confiable como plantilla EJS y HTML, siguiente prioridad antes de ampliar escucha. C03, C05, C07–C13: validar y remediar según impacto y dependencias; no se declaran resueltos.
-- Analizar JSON npm audit original y actualizar dependencias con regresión y reescaneo. Completar auditoría estática/dinámica y justificar hallazgos complejos.
+- C06: corrección de código aplicada, desplegada y versionada mediante el parche 04 (`cd0b058`). Regresión funcional, escape HTML y separación estática entre plantilla y datos verificados. Pendientes prueba dinámica específica de SSTI, actualización de EJS, reescaneos aplicables y valoración definitiva de severidad. C03, C05, C07–C13: validar y remediar según impacto y dependencias; no se declaran resueltos.
 - Recuperar salida literal T04.4.45c; documentar reintento equivalente cuando proceda, sin repetir comprobaciones ya acreditadas. Validar JWT en rutas protegidas, no solo presencia del token.
+- Analizar JSON npm audit original y actualizar dependencias con regresión y reescaneo. Completar auditoría estática/dinámica y justificar hallazgos complejos.
 - Separar público/admin, mantener WAN cerrada, frontend mismo origen, autenticación adicional, pruebas negativas de aislamiento, bastionado, restauración y suite versionada. No publicar API vulnerable ni secretos.
 - C01/C02: revisar historial y rotación, verificar controles restantes. No confundir externalización con protección frente al compromiso del proceso.
 - Incorporar y revisar este informe en el fork local, después versionarlo y publicar únicamente material saneado. El requisito 12 está en curso; 13 y 14 tienen evidencias parciales, no cierre integral. No se declara seguridad ni cumplimiento por ausencia de resultados.
@@ -196,3 +205,4 @@ La API se ejecuta mediante systemd con cuenta gymnebula, sin capacidades efectiv
 - Etiqueta: `baseline-original`.
 - Evidencias originales: hilo de ejecución guiada; índice local en `../evidencias/INDICE.md`, CONTROL v0.22 §§3.11–3.13 y extracto del parche 03 indicado en C04. El informe se actualiza a partir del borrador aportado por Rodrigo en T04.4.58, las salidas de ejecución disponibles y el CONTROL; no se han exportado todas las salidas/capturas ni se ha accedido al laboratorio en esta revisión.
 - La referencia de cada cambio corresponde al commit local observado, no a una publicación remota verificada. No publicar secretos ni evidencias privadas en Git.
+- Evidencias del parche 04 (C06), 08/12/2026: revisión del código, corrección, validación sintáctica, hashes, respaldo, transferencia, despliegue, reinicio, regresión funcional, escape HTML, revisión estática y versionado local; T04.4.59–79 del hilo de ejecución guiada. Commit `cd0b058e4747f111f8e59ec0a322cea87e7841ea`. La huella SSH se verificó después de su aceptación inicial y coincidió con la del servidor. No se ha realizado push ni se ha ensayado la restauración del respaldo.
