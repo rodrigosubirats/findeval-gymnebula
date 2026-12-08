@@ -43,11 +43,11 @@ app.get('/api/salud', (req, res) => res.json({ ok: true, servicio: 'gymnebula-ap
 
 // Registro de clientes nuevos desde la app
 app.post('/api/registro', async (req, res) => {
-  const { email, password, nombre, role } = req.body || {};
+  const { email, password, nombre } = req.body || {};
   if (!email || !password) return res.status(400).json({ error: 'Faltan email o password' });
   const [existe] = await db.query('SELECT id FROM usuarios WHERE email = ?', [email]);
   if (existe.length) return res.status(409).json({ error: 'Ese email ya está registrado' });
-  const rolFinal = role || 'cliente';
+  const rolFinal = 'cliente';
   await db.query('INSERT INTO usuarios (email, password, nombre, role) VALUES (?,?,?,?)',
     [email, HASH(password), nombre || '', rolFinal]);
   res.status(201).json({ ok: true });
