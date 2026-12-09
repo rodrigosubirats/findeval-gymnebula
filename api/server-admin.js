@@ -30,10 +30,7 @@ const db = mysql.createPool({
   user: requiredEnv('ADMIN_DB_USER'),
   password: requiredEnv('ADMIN_DB_PASSWORD'),
   database: 'gymnebula',
-  serverPublicKey: fs.readFileSync(
-    '/etc/gymnebula-public/mysql-public-key.pem',
-    'utf8'
-  ),
+  serverPublicKey: fs.readFileSync('/etc/gymnebula-admin-public/mysql-public-key.pem', 'utf8'),
   allowPublicKeyRetrieval: false
 });
 
