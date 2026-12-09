@@ -32,7 +32,20 @@ function auth(req, res, next) {
   const h = req.headers.authorization || '';
   const token = h.startsWith('Bearer ') ? h.slice(7) : null;
   if (!token) return res.status(401).json({ error: 'Falta el token de sesión' });
-  const payload = jwt.verify(token, CONFIG.JWT_SECRET);
+
+  let payload;
+  try {
+    payload = jwt.verify(token, CONFIG.JWT_SECRET, {
+      algorithms: ['HS256']
+    });
+  } catch {
+    return res.status(401).json({ error: 'Token no válido' });
+  }
+
+  if (payload.role !== 'cliente') {
+    return res.status(403).json({ error: 'Requiere cliente' });
+  }
+
   req.user = payload;
   next();
 }
