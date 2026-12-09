@@ -1,7 +1,8 @@
-
 'use strict';
 
 // Configuración de la aplicación — GymNebula (API)
+
+const fs = require('node:fs');
 
 function requiredEnv(name) {
   const value = process.env[name];
@@ -25,7 +26,12 @@ module.exports = {
     host: '127.0.0.1',
     user: requiredEnv('DB_USER'),
     password: requiredEnv('DB_PASSWORD'),
-    database: 'gymnebula'
+    database: 'gymnebula',
+    serverPublicKey: fs.readFileSync(
+      '/etc/gymnebula-public/mysql-public-key.pem',
+      'utf8'
+    ),
+    allowPublicKeyRetrieval: false
   },
   PUERTO: 3000
 };

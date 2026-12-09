@@ -1,8 +1,8 @@
 # INFORME — Auditoría de seguridad GymNebula
 **Módulo:** 5023 · Puesta en Producción Segura
 **Autor:** Rodrigo Subirats Mochales
-**Estado:** auditoría en curso · revisión T04.4.58 · 08/12/2026
-**Referencia de seguimiento:** CONTROL_GymNebula v0.22, §§3.11–3.13; HEAD local `a7f6b31` (push pendiente).
+**Estado:** auditoría en curso · revisión T04.4.130 · 09/12/2026
+**Referencia de seguimiento:** CONTROL_GymNebula v0.26 preparada, §§3.11–3.17; HEAD local `d7e29e3` (push pendiente).
 **Referencia inicial:** `11758aa80481ddc3c67360f22b35152350a220fa` (`baseline-original`)
 **Alcance:** solo código y laboratorio autorizado; ningún objetivo externo.
 
@@ -11,16 +11,16 @@
 ## 0. Resumen ejecutivo
 La revisión estática inicial de ocho archivos (T03, 03/12/2026) registró trece candidatos C01–C13, incluidos C10 y C13 de lógica funcional con posible impacto de seguridad, y una incidencia funcional INC-01. Se mantiene la numeración original. A 08/12/2026 se ha ejecutado npm audit inicial y se han realizado pruebas locales de configuración, permisos, integración y registro/login.
 
-C01 y C02: eliminación de secretos fijos de la configuración activa, externalización y validación local; credencial de BD rotada y permisos comprobados. C04: corrección de asignación de rol público, desplegada, probada en dos casos posteriores y registrada en el commit `a7f6b31`. La prueba anterior al parche y su limpieza fueron confirmadas por Rodrigo, pero falta su salida literal. No se acredita acceso administrativo mediante la cuenta de ensayo. INC-01: fallo de sintaxis reproducido y corregido. El resto de candidatos conserva el estado indicado en la matriz; no se presume explotación ni remediación.
+C01 y C02: eliminación de secretos fijos de la configuración activa, externalización y validación local; credencial de BD rotada y permisos comprobados. C06: plantilla fija y escape HTML, parche 04 versionado; prueba específica SSTI pendiente. C04: corrección de asignación de rol público, desplegada, probada en dos casos posteriores y registrada en el commit `a7f6b31`. La prueba anterior al parche y su limpieza fueron confirmadas por Rodrigo, pero falta su salida literal. No se acredita acceso administrativo mediante la cuenta de ensayo. INC-01: fallo de sintaxis reproducido y corregido. El resto de candidatos conserva el estado indicado en la matriz; no se presume explotación ni remediación.
 
-El análisis inicial de dependencias informa de 11 entradas de paquetes afectados (2 críticas, 5 altas y 4 bajas), no de 11 CVE necesariamente. No se han actualizado las dependencias ni repetido el escaneo. La API permanece en escucha local según la última comprobación; el recorrido completo y el aislamiento negativo están pendientes. No se declara cumplido íntegramente ninguno de los 15 requisitos.
+El análisis inicial de dependencias informa de 11 entradas de paquetes afectados (2 críticas, 5 altas y 4 bajas), no de 11 CVE necesariamente. El parche 05 actualizó las cinco dependencias directas; npm audit posterior informa 0 entradas. Instalación offline y regresiones de ocho endpoints satisfactorias. Commit pendiente. La API permanece en escucha local según la última comprobación; el recorrido completo y el aislamiento negativo están pendientes. No se declara cumplido íntegramente ninguno de los 15 requisitos.
 
 ## 1. Alcance, metodología y herramientas
 Revisión estática de api y web; ocho rutas declaradas en README contrastadas por lectura de server.js. Preservar baseline y salidas originales. Validar candidatos de forma controlada y documentar causa, impacto y versión. No utilizar credenciales reales ni publicar secretos en informes. Pruebas dinámicas realizadas únicamente en APP-GYM, API local 127.0.0.1:3000 y BD de laboratorio. No se ha ejecutado la aplicación original completa debido al fallo de sintaxis; las pruebas posteriores se refieren a las versiones indicadas.
 
 | Herramienta prevista | Inicial | Posterior |
 |---|---|---|
-| npm audit | Ejecutado 08/12, JSON, código 1 | Pendiente tras actualizar dependencias |
+| npm audit | Ejecutado 08/12, JSON, código 1 | Ejecutado 09/12, JSON, código 0, total 0 |
 | Snyk SCA | No ejecutado | Pendiente |
 | Snyk Code | No ejecutado | Pendiente |
 | SonarQube | No ejecutado | Pendiente |
@@ -42,8 +42,52 @@ Dependencias directas iniciales: cookie-parser 1.4.6, ejs 3.1.6, express 4.17.1,
 - Evidencia T04-APP-08: `npm audit --json`, código de salida 1; resumen registrado en CONTROL §3.11. JSON original en APP-GYM `/home/adminhv/gymnebula-audit.COgq26/npm-audit-inicial.json` y copia Windows `../evidencias/npm-audit-inicial.json` (ruta relativa al fork), SHA-256 `d3ba96144034b14e63a81095b3ec8e1ca82211ef7731e3925438fbf436534006` comprobado durante la transferencia.
 - Lockfile inicial: SHA-256 `12b016031084839f4243edea1101de3683180cb1356d2e570a23083a6b6e8da1`, commit `c9ccead`.
 - El resumen indica fixAvailable verdadero para las 11 entradas; no demuestra que las actualizaciones sean compatibles ni que eliminen todos los riesgos. No se ha ejecutado npm audit fix.
-- Limitación: los bytes del JSON original no se han aportado para esta revisión del informe. Pendiente analizar avisos individuales, identificadores, rangos, rutas de dependencia, aplicabilidad, severidad y remediación. No se inventan CVE, explotaciones ni resultados de reescaneo.
-- Próxima verificación SCA: conservar original, actualizar de forma controlada, revisar diff de manifiesto/lockfile, repetir npm audit y pruebas funcionales; registrar diferencias y riesgos residuales.
+- Limitación: los JSON inicial y final se han cotejado en el ZIP, con hashes y recuentos coincidentes. Pendiente analizar avisos individuales, identificadores, rangos, rutas de dependencia, aplicabilidad, severidad y remediación. No se inventan CVE, explotaciones ni resultados de reescaneo.
+- Verificación SCA posterior realizada; quedan análisis individual de avisos y otros escáneres.
+
+### 1.1.1. Parche 05 — actualización y reescaneo (09/12/2026)
+
+
+| Dependencia | Inicial | Final |
+|---|---|---|
+| cookie-parser | 1.4.6 | 1.4.7 |
+| ejs | 3.1.6 | 3.1.10 |
+| express | 4.17.1 | 4.22.3 |
+| jsonwebtoken | 8.5.1 | 9.0.3 |
+| mysql2 | 2.3.3 | 3.26.1 |
+
+Coherencia entre package.json y package-lock.json: 5/5 dependencias directas correctas.
+
+| Severidad | Inicial | Final |
+|---|---:|---:|
+| Crítica | 2 | 0 |
+| Alta | 5 | 0 |
+| Moderada | 0 | 0 |
+| Baja | 4 | 0 |
+| Informativa | 0 | 0 |
+| Total | 11 | 0 |
+
+
+Auditoría inicial: 11 entradas de vulnerabilidad notificadas por paquete; no equivalen necesariamente a 11 CVE.
+
+Archivo: npm-audit-inicial.json.
+
+SHA256 original verificado nuevamente:
+`d3ba96144034b14e63a81095b3ec8e1ca82211ef7731e3925438fbf436534006`
+
+Auditoría final realizada en Windows el 09/12/2026, código npm 0.
+
+Archivo: npm-audit-final.json.
+
+SHA256:
+`1a7ecc4da8f006db2d4741a1b6f4dc540ec30ee427ae7a054ca029d170e54d06`
+
+JSON final validado: info 0, low 0, moderate 0, high 0, critical 0, total 0.
+
+Reducción del 100 % de las vulnerabilidades notificadas por npm entre ambas auditorías. No acredita ausencia universal de vulnerabilidades.
+
+
+Los hashes de ambos JSON y la coherencia de las cinco dependencias se han cotejado directamente en el ZIP. No se ha ejecutado un nuevo escaneo en esta revisión documental.
 
 ### 1.2. Criterio de clasificación
 Las severidades de C01, C02 y C04 que se indican a continuación son valoraciones técnicas cualitativas propuestas por el tutor, justificadas por impacto y condiciones de acceso; no son puntuaciones CVSS ni resultados de un escáner. Pendiente revisión con Rodrigo. Las severidades SCA son las informadas por npm audit. El estado de una corrección se limita a las pruebas realizadas; la verificación integral y el reescaneo aplicable se registran por separado.
@@ -56,7 +100,7 @@ Las severidades de C01, C02 y C04 que se indican a continuación son valoracione
 | C03 | Hash de contraseña MD5 sin sal | HASH, registro y login | Pendiente de justificar | Candidato estático |
 | C04 | Asignación de rol desde registro público | req.body.role → rolFinal → INSERT usuarios; T04-APP-17, 19–25 | Alta (propuesta) | Corregido, probado y versionado; evidencia previa literal y reescaneo pendientes |
 | C05 | Autorización de reserva por objeto ausente | req.params.id → SELECT por r.id → res.json | Pendiente de justificar | Candidato estático |
-| C06 | Entrada no confiable como plantilla y HTML | req.query.texto → concatenación → ejs.render → res.send | Pendiente de justificar | Candidato estático |
+| C06 | Entrada no confiable como plantilla y HTML | req.query.texto → concatenación → ejs.render → res.send | Pendiente de justificar | Corregido y versionado; prueba específica SSTI pendiente |
 | C07 | Política CORS amplia e incoherente | app.use: origen *, credenciales true; cabeceras HTTP observadas T04-APP-11 | Pendiente de justificar | Configuración observada en ejecución; impacto en navegador no probado |
 | C08 | Posible exposición de errores | middleware de errores: err.message y err.stack | Pendiente de justificar | Candidato estático |
 | C09 | Gestión incompleta de errores de JWT | cabecera Authorization → jwt.verify sin captura explícita | Pendiente de justificar | Candidato estático |
@@ -72,7 +116,7 @@ Las severidades de C01, C02 y C04 que se indican a continuación son valoracione
 - Impacto: pérdida potencial de confianza en la autenticación si el secreto es conocido y se pueden alcanzar rutas protegidas. Severidad propuesta: alta, por afectar a la autenticidad de las sesiones y a decisiones de autorización basadas en JWT; no se ha demostrado una sesión falsificada.
 - Evidencia/explotación: presencia estática del secreto acreditada; no se ha realizado explotación mediante falsificación de token.
 - Corrección: `e749a33`, config.js exige JWT_SECRET por entorno y longitud mínima de 32 caracteres; rechaza valores ausentes o en blanco. Servicio systemd recibe secreto nuevo aleatorio de 32 bytes codificado en hexadecimal desde `/etc/gymnebula/api.env`, root 0600, directorio root 0700. Lectura directa denegada a cuenta gymnebula; el proceso sí recibe el valor por entorno. No publicar el fichero.
-- Verificación: T04-APP-07 (configuración válida, JWT ausente/corto, DB_USER y DB_PASSWORD ausentes; sintaxis correcta; blanco no ensayado explícitamente), T04-APP-11/14 (integración y configuración del servicio), T04-APP-24 (login HTTP200 y token presente). SHA-256 de config.js `959031b4e49a87f6243828609d71149212543332e9444004c4ebd75eecf147aa` coincidente entre copias.
+- Verificación: T04-APP-07 (configuración válida, JWT ausente/corto, DB_USER y DB_PASSWORD ausentes; sintaxis correcta; blanco no ensayado explícitamente), T04-APP-11/14 (integración y configuración del servicio), T04-APP-24 (login HTTP200 y token presente). SHA-256 histórico de config.js antes del parche 05 `959031b4e49a87f6243828609d71149212543332e9444004c4ebd75eecf147aa` coincidente entre copias.
 - Riesgo residual: secreto original permanece en historial, no reutilizar. Pendientes reescaneo del código, validación de tokens válidos/inválidos/expirados y separación de confianza público/admin. No se ha probado rechazo de tokens firmados con el secreto anterior; no se declara cerrado el control de acceso completo.
 
 ### C02 — Contraseña de BD incrustada
@@ -80,7 +124,7 @@ Las severidades de C01, C02 y C04 que se indican a continuación son valoracione
 - Impacto: exposición de una credencial a quien acceda al código; alcance condicionado a conectividad y permisos efectivos. Severidad propuesta: alta por el posible acceso a datos de usuarios y reservas; no se acredita acceso remoto ni explotación con la credencial original.
 - Corrección: `e749a33`, DB_USER y DB_PASSWORD obligatorias por entorno. BD en APP-GYM, solo escucha TCP 127.0.0.1:3306 según ss; mysqlx deshabilitado. Cuenta `gymnebula_app`@`127.0.0.1`, SELECT/INSERT en usuarios y reservas, SELECT en clases, USAGE global. Credencial de aplicación rotada tras exposición accidental durante el laboratorio (INC-13 del CONTROL); no se reproduce el valor. Entorno del servicio protegido como en C01.
 - Verificación: T04-APP-03/04, autenticación de cuenta de aplicación, SELECT clases correcto, SELECT mysql.user y UPDATE clases WHERE 1=0 denegados (ERROR1142). T04-APP-07, ausencia de variables rechazada; T04-APP-11, GET clases HTTP200 con datos de BD; T04-APP-24, registro/login y limpieza de cuentas de ensayo. Limpieza ejecutada con cuenta administrativa, no con la cuenta de aplicación.
-- Riesgo residual: valores antiguos en historial, no reutilizar. No se ha probado rechazo de la contraseña anterior tras la rotación ni aislamiento negativo desde otras máquinas; reescaneo pendiente. Revisar privilegios si la corrección transaccional de C10 exige cambios.
+- Riesgo residual: valores antiguos en historial, no reutilizar. Parche 05: autenticación local recuperada con clave RSA de confianza, sin cambiar credenciales ni privilegios. No se ha probado rechazo de la contraseña anterior tras la rotación ni aislamiento negativo desde otras máquinas; reescaneo pendiente. Revisar privilegios si la corrección transaccional de C10 exige cambios.
 
 ### C03 — Hash de contraseña MD5 sin sal
 - Ubicación/flujo: api/server.js, HASH, registro y login. Evidencia: salida de Get-Content aportada en el hilo (lectura estática).
@@ -121,7 +165,7 @@ Las severidades de C01, C02 y C04 que se indican a continuación son valoracione
 - Verificación de escape HTML (T04.4.75): entrada de prueba `<b>Rodrigo</b>` devuelta como `&lt;b&gt;Rodrigo&lt;/b&gt;`, HTTP 200. Neutralización acreditada para la entrada ensayada.
 - Verificación estática posterior (T04.4.76): el código desplegado confirma la separación entre plantilla y datos.
 - Commit local: `cd0b058e4747f111f8e59ec0a322cea87e7841ea`, 08/12/2026. Repositorio limpio y siete commits por delante de origin/main en T04.4.79. Push pendiente.
-- Estado: corrección de código aplicada, desplegada y verificada mediante regresión funcional, escape HTML y revisión estática. Pendientes prueba dinámica específica de SSTI, actualización de EJS, reescaneos aplicables y valoración definitiva de severidad. No se declara seguridad integral del componente.
+- Estado: corrección de código aplicada, desplegada y verificada mediante regresión funcional, escape HTML y revisión estática. Pendientes prueba dinámica específica de SSTI (EJS ya actualizado en parche 05), reescaneos aplicables y valoración definitiva de severidad. No se declara seguridad integral del componente.
 
 ### C07 — Política CORS amplia e incoherente
 - Ubicación/flujo: api/server.js, app.use: origen *, credenciales true. Evidencia: salida de Get-Content aportada en el hilo (lectura estática).
@@ -176,6 +220,40 @@ Frontend: base API por defecto localhost:3000 (puede existir override; HTML orig
 
 HTML usa eventos onclick en línea y enlace administrativo visible; adaptar a listeners y administración separada. CSS local sin recursos externos. .gitignore incluye .env, pero no protege secretos ya versionados; revisar exclusiones antes de incorporar configuraciones. Estado Git inicial comprobado sin cambios versionados y con informe.md no seguido. Estado observado 08/12/2026 (T04.4.79): main adelantada siete commits respecto a origin/main y árbol de trabajo limpio tras el commit del parche 04. El informe.md está versionado desde el commit ef994cb y actualmente en actualización documental. Push pendiente.
 
+### Incidencia de compatibilidad del parche 05
+
+
+La actualización de mysql2 provocó el error PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED al consultar clases, con caída y reinicio del servicio.
+
+Se evaluaron tres alternativas:
+
+- Socket Unix: descartado por incompatibilidad con la cuenta existente gymnebula_app@127.0.0.1.
+- TLS con certificados existentes: descartado para esta intervención por ausencia de identidad adecuada del servidor en el certificado disponible.
+- Clave pública RSA de confianza: seleccionada y validada.
+
+Se mantiene caching_sha2_password y la conexión TCP por loopback.
+
+Clave pública original: `/var/lib/mysql/public_key.pem`.
+
+Copia de confianza: `/etc/gymnebula-public/mysql-public-key.pem`.
+
+Directorio root:root, modo 0755. Archivo root:gymnebula, modo 0640.
+
+SHA256 coincidente entre original y copia:
+`3eaa06b2f9fe3d5e6c10de1223a5993e4cda0f2e3a831c54d4fb266cc602848a`
+
+Lectura permitida y escritura denegada al usuario gymnebula.
+
+Se modificó api/config.js para cargar serverPublicKey desde dicho archivo y establecer allowPublicKeyRetrieval: false.
+
+No se modificaron credenciales, cuentas MySQL ni permisos de la base de datos.
+
+La solución protege el intercambio de contraseña durante la autenticación RSA, pero no cifra todo el tráfico SQL. Se mantiene la comunicación local por loopback.
+
+En caso de renovación de la clave RSA de MySQL, deberá actualizarse la copia de confianza, verificar su integridad y permisos, y repetir las pruebas de autenticación.
+
+La configuración nueva depende de la provisión previa de la clave pública local; no distribuir claves privadas ni secretos. La incidencia mostró además errores asíncronos no gestionados, pendientes de corrección. La prueba en frío respalda la compatibilidad, sin constituir captura del intercambio criptográfico.
+
 ## 5. Correcciones y pruebas de regresión
 
 | Commit local | Cambio | Evidencia y alcance |
@@ -191,10 +269,74 @@ Todos los commits anteriores se observaron en el fork local; no se ha realizado 
 
 La API se ejecuta mediante systemd con cuenta gymnebula, sin capacidades efectivas y NoNewPrivs=1 en la comprobación estable T04-APP-15; enable acreditado T04-APP-16. No se ha ensayado reinicio completo de VM ni restauración. Las pruebas manuales y el script puntual de registro/login no constituyen todavía la suite versionada de pruebas unitarias e integración exigida por el requisito 11. Reescaneos SCA/SAST/DAST aplicables pendientes.
 
+### 5.1. Parche 05 — despliegue y regresión (commit pendiente)
+
+
+- FW-GYM y APP-GYM arrancadas. WAN desconectada. WEB-GYM apagada.
+- Caché npm v2: 119858375 bytes. Validación tar correcta, código 0.
+- SHA256 Windows y Debian coincidente:
+  `121b819d717437dafc0051007ada3eefdef09450aae2248383fb6fff53f1aea`
+- Extracción en `/home/adminhv/gymnebula-npm-offline-v2`, sin reutilizar la extracción parcial anterior.
+- Instalación mediante npm ci offline, con PATH explícito, caché local y scripts deshabilitados.
+- Resultado: 101 paquetes instalados en 4 segundos.
+- Carga de las cinco dependencias como usuario gymnebula: correcta.
+- Servicio gymnebula-api recuperado y endpoint de salud HTTP 200.
+
+
+Validación sintáctica Windows: código 0.
+
+Respaldo:
+`/etc/gymnebula/config.js.pre-rsa-parche05`
+
+SHA256 del respaldo y configuración anterior:
+`959031b4e49a87f6243828609d71149212543332e9444004c4ebd75eecf147aa`
+
+SHA256 de configuración nueva, coincidente en Windows, transferencia e instalación:
+`2713d12d812c2fae8b2b354cc1a28856a80a9943bb89e88ba27e69e6413268e3`
+
+Archivo instalado en `/opt/gymnebula/api/config.js`, root:root, modo 0644.
+
+Prueba SELECT 1 satisfactoria mediante unidad temporal ejecutada como gymnebula.
+
+Autenticación en frío comprobada tras detener API, ejecutar FLUSH PRIVILEGES autorizado y arrancar nuevamente el servicio.
+
+GET /api/clases: HTTP 200. Journal posterior sin errores ni reinicios observados en el intervalo consultado.
+
+## 5. Regresiones funcionales
+
+| Endpoint | Resultado observado |
+|---|---|
+| GET /api/salud | HTTP 200 |
+| GET /api/clases | HTTP 200, cuatro clases |
+| POST /api/registro | HTTP 201 |
+| POST /api/login | JWT recibido y usuario cliente correcto |
+| POST /api/reservar | HTTP 201 |
+| GET /api/reservas/5 | HTTP 200, reserva propia |
+| GET /api/diploma | HTTP 200, HTML esperado |
+| GET /api/admin/ingresos | Cliente HTTP 403; administrador HTTP 200 |
+
+Resultado funcional satisfactorio en los ocho endpoints.
+
+No se registró directamente el código HTTP de login. No constituye una auditoría completa de seguridad ni de autorización.
+
+## 6. Limpieza de pruebas
+
+Usuario temporal ID 9 y reserva ID 5 eliminados mediante transacción.
+
+Filas eliminadas: una reserva y un usuario.
+
+Consultas posteriores: cero registros restantes de la prueba.
+
+Variables temporales TOKEN, TOKEN_ADMIN, RESP_LOGIN, RESP_ADMIN y ADMIN_PASS eliminadas de la sesión Bash y ausencia comprobada.
+
+Eliminar variables no equivale a revocar los JWT emitidos.
+
+Los hashes de config.js y ambos manifiestos del ZIP coinciden con los registrados en el hilo. La prueba de login no registró directamente el código HTTP. No se acredita aislamiento negativo ni seguridad integral. El commit del parche 05 y el push siguen pendientes.
+
 ## 6. Riesgos residuales y tareas pendientes
-- C06: corrección de código aplicada, desplegada y versionada mediante el parche 04 (`cd0b058`). Regresión funcional, escape HTML y separación estática entre plantilla y datos verificados. Pendientes prueba dinámica específica de SSTI, actualización de EJS, reescaneos aplicables y valoración definitiva de severidad. C03, C05, C07–C13: validar y remediar según impacto y dependencias; no se declaran resueltos.
+- C06: corrección de código aplicada, desplegada y versionada mediante el parche 04 (`cd0b058`). Regresión funcional, escape HTML y separación estática entre plantilla y datos verificados. Pendientes prueba dinámica específica de SSTI (EJS ya actualizado en parche 05), reescaneos aplicables y valoración definitiva de severidad. C03, C05, C07–C13: validar y remediar según impacto y dependencias; no se declaran resueltos.
 - Recuperar salida literal T04.4.45c; documentar reintento equivalente cuando proceda, sin repetir comprobaciones ya acreditadas. Validar JWT en rutas protegidas, no solo presencia del token.
-- Analizar JSON npm audit original y actualizar dependencias con regresión y reescaneo. Completar auditoría estática/dinámica y justificar hallazgos complejos.
+- Analizar avisos individuales del JSON original; actualización, regresión funcional y reescaneo npm ya realizados. Completar auditoría estática/dinámica y justificar hallazgos complejos.
 - Separar público/admin, mantener WAN cerrada, frontend mismo origen, autenticación adicional, pruebas negativas de aislamiento, bastionado, restauración y suite versionada. No publicar API vulnerable ni secretos.
 - C01/C02: revisar historial y rotación, verificar controles restantes. No confundir externalización con protección frente al compromiso del proceso.
 - Incorporar y revisar este informe en el fork local, después versionarlo y publicar únicamente material saneado. El requisito 12 está en curso; 13 y 14 tienen evidencias parciales, no cierre integral. No se declara seguridad ni cumplimiento por ausencia de resultados.
@@ -206,3 +348,5 @@ La API se ejecuta mediante systemd con cuenta gymnebula, sin capacidades efectiv
 - Evidencias originales: hilo de ejecución guiada; índice local en `../evidencias/INDICE.md`, CONTROL v0.22 §§3.11–3.13 y extracto del parche 03 indicado en C04. El informe se actualiza a partir del borrador aportado por Rodrigo en T04.4.58, las salidas de ejecución disponibles y el CONTROL; no se han exportado todas las salidas/capturas ni se ha accedido al laboratorio en esta revisión.
 - La referencia de cada cambio corresponde al commit local observado, no a una publicación remota verificada. No publicar secretos ni evidencias privadas en Git.
 - Evidencias del parche 04 (C06), 08/12/2026: revisión del código, corrección, validación sintáctica, hashes, respaldo, transferencia, despliegue, reinicio, regresión funcional, escape HTML, revisión estática y versionado local; T04.4.59–79 del hilo de ejecución guiada. Commit `cd0b058e4747f111f8e59ec0a322cea87e7841ea`. La huella SSH se verificó después de su aceptación inicial y coincidió con la del servidor. No se ha realizado push ni se ha ensayado la restauración del respaldo.
+
+- Parche 05: T04-APP-28–37, índice y resumen `../evidencias/T04_09-12-2026_Parche05_Cierre_tecnico.txt`, SHA256 `3db0ee2d9609f9b54b3bc3b76b5129c80793008776f11deac283de68d857ce4e`. Índice guardado y verificado en el hilo. No se ha ensayado restauración.
