@@ -91,6 +91,6 @@ app.get('/api/diploma', (req, res) => {
   res.type('html').send(ejs.render(plantilla, { texto }));
 });
 
-app.listen(CONFIG.PUERTO, '127.0.0.1', () => {
-  console.log(`gymnebula-api escuchando en http://localhost:${CONFIG.PUERTO}`);
+app.listen(CONFIG.PUERTO, '10.77.30.10', () => {
+  console.log(`gymnebula-api escuchando en http://10.77.30.10:${CONFIG.PUERTO}`);
 });
