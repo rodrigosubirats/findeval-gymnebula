@@ -55,7 +55,7 @@ app.post('/api/registro', async (req, res) => {
 
 app.post('/api/login', async (req, res) => {
   const { email, password } = req.body || {};
-  const [filas] = await db.query('SELECT id, email, nombre, role, password FROM usuarios WHERE email = ?', [email]);
+  const [filas] = await db.query('SELECT id, email, nombre, role, password FROM usuarios WHERE email = ? AND role = ?', [email, 'cliente']);
   const u = filas[0];
   if (!u || u.password !== HASH(password)) return res.status(401).json({ error: 'Credenciales inválidas' });
   const token = jwt.sign({ sub: u.id, email: u.email, nombre: u.nombre, role: u.role },
@@ -89,11 +89,6 @@ app.get('/api/diploma', (req, res) => {
   const texto = String(req.query.texto || '');
   const plantilla = '<h2>Diploma <%= texto %></h2><p>Emitido por GymNebula</p>';
   res.type('html').send(ejs.render(plantilla, { texto }));
-});
-
-app.get('/api/admin/ingresos', auth, (req, res) => {
-  if (req.user.role !== 'admin') return res.status(403).json({ error: 'Requiere administrador' });
-  res.json({ mes: 'noviembre', cuotas: 18450, reservasPremium: 214 });
 });
 
 app.listen(CONFIG.PUERTO, '127.0.0.1', () => {
