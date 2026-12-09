@@ -1,8 +1,8 @@
 # INFORME — Auditoría de seguridad GymNebula
 **Módulo:** 5023 · Puesta en Producción Segura
 **Autor:** Rodrigo Subirats Mochales
-**Estado:** auditoría en curso · revisión T04.4.130 · 09/12/2026
-**Referencia de seguimiento:** CONTROL_GymNebula v0.26 preparada, §§3.11–3.17; HEAD local `d7e29e3` (push pendiente).
+**Estado:** auditoría en curso · revisión T04.4.136 · 09/12/2026
+**Referencia de seguimiento:** CONTROL_GymNebula v0.27 preparada, §§3.11–3.18; HEAD local observado `d7dc0dc` (push pendiente).
 **Referencia inicial:** `11758aa80481ddc3c67360f22b35152350a220fa` (`baseline-original`)
 **Alcance:** solo código y laboratorio autorizado; ningún objetivo externo.
 
@@ -13,7 +13,7 @@ La revisión estática inicial de ocho archivos (T03, 03/12/2026) registró trec
 
 C01 y C02: eliminación de secretos fijos de la configuración activa, externalización y validación local; credencial de BD rotada y permisos comprobados. C06: plantilla fija y escape HTML, parche 04 versionado; prueba específica SSTI pendiente. C04: corrección de asignación de rol público, desplegada, probada en dos casos posteriores y registrada en el commit `a7f6b31`. La prueba anterior al parche y su limpieza fueron confirmadas por Rodrigo, pero falta su salida literal. No se acredita acceso administrativo mediante la cuenta de ensayo. INC-01: fallo de sintaxis reproducido y corregido. El resto de candidatos conserva el estado indicado en la matriz; no se presume explotación ni remediación.
 
-El análisis inicial de dependencias informa de 11 entradas de paquetes afectados (2 críticas, 5 altas y 4 bajas), no de 11 CVE necesariamente. El parche 05 actualizó las cinco dependencias directas; npm audit posterior informa 0 entradas. Instalación offline y regresiones de ocho endpoints satisfactorias. Commit pendiente. La API permanece en escucha local según la última comprobación; el recorrido completo y el aislamiento negativo están pendientes. No se declara cumplido íntegramente ninguno de los 15 requisitos.
+El análisis inicial de dependencias informa de 11 entradas de paquetes afectados (2 críticas, 5 altas y 4 bajas), no de 11 CVE necesariamente. El parche 05 actualizó las cinco dependencias directas; npm audit posterior informa 0 entradas. Instalación offline y regresiones de ocho endpoints satisfactorias. Commit local acreditado. La API permanece en escucha local según la última comprobación; el recorrido completo y el aislamiento negativo están pendientes. No se declara cumplido íntegramente ninguno de los 15 requisitos.
 
 ## 1. Alcance, metodología y herramientas
 Revisión estática de api y web; ocho rutas declaradas en README contrastadas por lectura de server.js. Preservar baseline y salidas originales. Validar candidatos de forma controlada y documentar causa, impacto y versión. No utilizar credenciales reales ni publicar secretos en informes. Pruebas dinámicas realizadas únicamente en APP-GYM, API local 127.0.0.1:3000 y BD de laboratorio. No se ha ejecutado la aplicación original completa debido al fallo de sintaxis; las pruebas posteriores se refieren a las versiones indicadas.
@@ -267,9 +267,9 @@ La configuración nueva depende de la provisión previa de la clave pública loc
 
 Todos los commits anteriores se observaron en el fork local; no se ha realizado push nuevo. No se modifica el original. Los cambios de configuración de servicios/BD se documentan aparte en la memoria técnica y el CONTROL; no se atribuyen a commits de código que no los contienen.
 
-La API se ejecuta mediante systemd con cuenta gymnebula, sin capacidades efectivas y NoNewPrivs=1 en la comprobación estable T04-APP-15; enable acreditado T04-APP-16. No se ha ensayado reinicio completo de VM ni restauración. Las pruebas manuales y el script puntual de registro/login no constituyen todavía la suite versionada de pruebas unitarias e integración exigida por el requisito 11. Reescaneos SCA/SAST/DAST aplicables pendientes.
+La API se ejecuta mediante systemd con cuenta gymnebula, sin capacidades efectivas y NoNewPrivs=1 en la comprobación estable T04-APP-15; enable acreditado T04-APP-16. No se ha ensayado reinicio completo de VM ni restauración. Las pruebas manuales y el script puntual de registro/login no constituyen todavía la suite versionada de pruebas unitarias e integración exigida por el requisito 11. Reescaneo npm realizado; otros reescaneos SCA/SAST/DAST aplicables pendientes.
 
-### 5.1. Parche 05 — despliegue y regresión (commit pendiente)
+### 5.1. Parche 05 — despliegue y regresión (commit local acreditado)
 
 
 - FW-GYM y APP-GYM arrancadas. WAN desconectada. WEB-GYM apagada.
@@ -302,7 +302,7 @@ Autenticación en frío comprobada tras detener API, ejecutar FLUSH PRIVILEGES a
 
 GET /api/clases: HTTP 200. Journal posterior sin errores ni reinicios observados en el intervalo consultado.
 
-## 5. Regresiones funcionales
+#### 5.1.1. Regresiones funcionales
 
 | Endpoint | Resultado observado |
 |---|---|
@@ -319,7 +319,7 @@ Resultado funcional satisfactorio en los ocho endpoints.
 
 No se registró directamente el código HTTP de login. No constituye una auditoría completa de seguridad ni de autorización.
 
-## 6. Limpieza de pruebas
+#### 5.1.2. Limpieza de pruebas
 
 Usuario temporal ID 9 y reserva ID 5 eliminados mediante transacción.
 
@@ -331,7 +331,7 @@ Variables temporales TOKEN, TOKEN_ADMIN, RESP_LOGIN, RESP_ADMIN y ADMIN_PASS eli
 
 Eliminar variables no equivale a revocar los JWT emitidos.
 
-Los hashes de config.js y ambos manifiestos del ZIP coinciden con los registrados en el hilo. La prueba de login no registró directamente el código HTTP. No se acredita aislamiento negativo ni seguridad integral. El commit del parche 05 y el push siguen pendientes.
+Los hashes de config.js y ambos manifiestos del ZIP coinciden con los registrados en el hilo. La prueba de login no registró directamente el código HTTP. No se acredita aislamiento negativo ni seguridad integral. Commit local del parche 05: `d7dc0dc43bffc379fec4e48ef35c1e9d4edc87bb`; árbol limpio y nueve commits por delante de origin/main comprobados. Push pendiente. Esta revisión documental posterior aún no está versionada.
 
 ## 6. Riesgos residuales y tareas pendientes
 - C06: corrección de código aplicada, desplegada y versionada mediante el parche 04 (`cd0b058`). Regresión funcional, escape HTML y separación estática entre plantilla y datos verificados. Pendientes prueba dinámica específica de SSTI (EJS ya actualizado en parche 05), reescaneos aplicables y valoración definitiva de severidad. C03, C05, C07–C13: validar y remediar según impacto y dependencias; no se declaran resueltos.
