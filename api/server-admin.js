@@ -3,7 +3,6 @@
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const mysql = require('mysql2/promise');
-const crypto = require('crypto');
 const fs = require('node:fs');
 
 function requiredEnv(name) {
@@ -58,8 +57,7 @@ function authAdmin(req, res, next) {
   }
 }
 
-const HASH = p => crypto.createHash('md5')
-  .update(String(p)).digest('hex');
+const { verifyPassword } = require('./password');
 
 app.post('/api/login', async (req, res, next) => {
   try {
@@ -78,7 +76,7 @@ app.post('/api/login', async (req, res, next) => {
 
     const u = filas[0];
 
-    if (!u || u.password !== HASH(password)) {
+    if (!u || !(await verifyPassword(password, u.password))) {
       return res.status(401).json({ error: 'Credenciales inválidas' });
     }
 

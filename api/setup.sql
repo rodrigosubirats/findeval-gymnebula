@@ -5,7 +5,7 @@ USE gymnebula;
 CREATE TABLE IF NOT EXISTS usuarios (
   id INT AUTO_INCREMENT PRIMARY KEY,
   email VARCHAR(150) NOT NULL UNIQUE,
-  password VARCHAR(64) NOT NULL,
+  password VARCHAR(255) NOT NULL,
   nombre VARCHAR(80) NOT NULL,
   role VARCHAR(20) NOT NULL DEFAULT 'cliente'
 );
@@ -25,11 +25,11 @@ CREATE TABLE IF NOT EXISTS reservas (
   creada_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- Passwords en MD5 (legado de la migración de 2021): cliente 123456, encargada Gest2026
+-- Cuentas iniciales deshabilitadas hasta establecer contrasenas con scrypt
 INSERT INTO usuarios (email, password, nombre, role) VALUES
-  ('lucia@demo.cloud', MD5('123456'), 'Lucía Ferrer', 'cliente'),
-  ('marta@demo.cloud', MD5('Gest2026'), 'Marta Ibáñez', 'admin'),
-  ('pablo@demo.cloud', MD5('123456'), 'Pablo Sanz', 'cliente');
+  ('lucia@demo.cloud', '!disabled!', 'Lucía Ferrer', 'cliente'),
+  ('marta@demo.cloud', '!disabled!', 'Marta Ibáñez', 'admin'),
+  ('pablo@demo.cloud', '!disabled!', 'Pablo Sanz', 'cliente');
 
 INSERT INTO clases (nombre, aforo, plazas_libres, horario) VALUES
   ('Spinning', 18, 6, 'Lu/Mi 18:00-19:00'),

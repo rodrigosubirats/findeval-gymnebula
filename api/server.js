@@ -4,29 +4,18 @@
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const mysql = require('mysql2/promise');
-const crypto = require('crypto');
 const ejs = require('ejs');
 const CONFIG = require('./config');
+const { hashPassword, verifyPassword } = require('./password');
 
 const app = express();
 const db = mysql.createPool(CONFIG.DB);
 
-// Política de peticiones cruzadas: el frontend y la API viven en hosts distintos
-app.use((req, res, next) => {
-  res.set('Access-Control-Allow-Origin', '*');
-  res.set('Access-Control-Allow-Credentials', 'true');
-  res.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-  res.set('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
-  if (req.method === 'OPTIONS') return res.sendStatus(204);
-  next();
-});
+app.disable("x-powered-by");
 
 app.use(express.json({ limit: '10kb' }));
 
-// Muestra la pila de errores al cliente para depurar rápido
-app.use((err, req, res, next) => {
-  res.status(err.status || 500).json({ error: err.message, pila: err.stack });
-});
+const asyncHandler = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
 function auth(req, res, next) {
   const h = req.headers.authorization || '';
@@ -50,44 +39,60 @@ function auth(req, res, next) {
   next();
 }
 
-const HASH = p => crypto.createHash('md5').update(String(p)).digest('hex');
+
 
 app.get('/api/salud', (req, res) => res.json({ ok: true, servicio: 'gymnebula-api' }));
 
 // Registro de clientes nuevos desde la app
-app.post('/api/registro', async (req, res) => {
+app.post('/api/registro', asyncHandler(async (req, res) => {
   const { email, password, nombre } = req.body || {};
-  if (!email || !password) return res.status(400).json({ error: 'Faltan email o password' });
+  if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) return res.status(400).json({ error: 'Faltan email o password' });
   const [existe] = await db.query('SELECT id FROM usuarios WHERE email = ?', [email]);
   if (existe.length) return res.status(409).json({ error: 'Ese email ya está registrado' });
   const rolFinal = 'cliente';
   await db.query('INSERT INTO usuarios (email, password, nombre, role) VALUES (?,?,?,?)',
-    [email, HASH(password), nombre || '', rolFinal]);
+    [email, await hashPassword(password), nombre || '', rolFinal]);
   res.status(201).json({ ok: true });
-});
+}));
 
-app.post('/api/login', async (req, res) => {
+app.post('/api/login', asyncHandler(async (req, res) => {
   const { email, password } = req.body || {};
   const [filas] = await db.query('SELECT id, email, nombre, role, password FROM usuarios WHERE email = ? AND role = ?', [email, 'cliente']);
   const u = filas[0];
-  if (!u || u.password !== HASH(password)) return res.status(401).json({ error: 'Credenciales inválidas' });
+  if (!u || !(await verifyPassword(password, u.password))) return res.status(401).json({ error: 'Credenciales inválidas' });
   const token = jwt.sign({ sub: u.id, email: u.email, nombre: u.nombre, role: u.role },
     CONFIG.JWT_SECRET, { expiresIn: '24h' });
   res.json({ token, usuario: { id: u.id, nombre: u.nombre, role: u.role } });
-});
+}));
 
-app.get('/api/clases', async (req, res) => {
+app.get('/api/clases', asyncHandler(async (req, res) => {
   const [clases] = await db.query('SELECT id, nombre, aforo, plazas_libres, horario FROM clases ORDER BY horario');
   res.json(clases);
-});
+}));
 
-app.post('/api/reservar', auth, async (req, res) => {
+app.post('/api/reservar', auth, asyncHandler(async (req, res) => {
   const claseId = Number(req.body && req.body.clase_id);
-  const [ok] = await db.query('INSERT INTO reservas (usuario_id, clase_id) VALUES (?,?)', [req.user.sub, claseId]);
-  res.status(201).json({ id: ok.insertId });
-});
+  if (!Number.isSafeInteger(claseId) || claseId <= 0) return res.status(400).json({ error: 'Clase no valida' });
+  const conn = await db.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [cambio] = await conn.query('UPDATE clases SET plazas_libres = plazas_libres - 1 WHERE id = ? AND plazas_libres > 0', [claseId]);
+    if (cambio.affectedRows !== 1) {
+      await conn.rollback();
+      return res.status(409).json({ error: 'Clase no disponible' });
+    }
+    const [ok] = await conn.query('INSERT INTO reservas (usuario_id, clase_id) VALUES (?,?)', [req.user.sub, claseId]);
+    await conn.commit();
+    return res.status(201).json({ id: ok.insertId });
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+}));
 
-app.get('/api/reservas/:id', auth, async (req, res) => {
+app.get('/api/reservas/:id', auth, asyncHandler(async (req, res) => {
   const [filas] = await db.query(
     'SELECT r.id, r.clase_id, c.nombre, c.horario, r.usuario_id, u.email FROM reservas r ' +
     'JOIN clases c ON c.id = r.clase_id JOIN usuarios u ON u.id = r.usuario_id WHERE r.id = ? AND r.usuario_id = ?',
@@ -95,13 +100,20 @@ app.get('/api/reservas/:id', auth, async (req, res) => {
   );
   if (!filas.length) return res.status(404).json({ error: 'Reserva no encontrada' });
   res.json(filas[0]);
-});
+}));
 
 // Diploma personalizado para la pared del gimnasio
 app.get('/api/diploma', (req, res) => {
   const texto = String(req.query.texto || '');
   const plantilla = '<h2>Diploma <%= texto %></h2><p>Emitido por GymNebula</p>';
   res.type('html').send(ejs.render(plantilla, { texto }));
+});
+
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  console.error('Error API:', err.name);
+  const status = err.status === 400 ? 400 : err.status === 413 ? 413 : 500;
+  res.status(status).json({ error: status === 500 ? 'Error interno del servidor' : 'Peticion no valida' });
 });
 
 app.listen(CONFIG.PUERTO, '10.77.30.10', () => {
