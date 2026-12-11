@@ -1,0 +1,12 @@
+'use strict';
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { createApp } = require('../server');
+let server, base;
+const db = { query: async () => [[{ id: 1, nombre: 'Yoga', aforo: 22, plazas_libres: 14 }]] };
+before(async () => { await new Promise(resolve => { server = createApp(db, { JWT_SECRET: 'test-only-secret-not-for-production-123456' }).listen(0, '127.0.0.1', resolve); }); base = 'http://127.0.0.1:' + server.address().port; });
+after(async () => { await new Promise(resolve => server.close(resolve)); });
+test('Health endpoint', async () => { const r = await fetch(base + '/api/salud'); assert.equal(r.status, 200); assert.equal((await r.json()).ok, true); });
+test('Classes endpoint', async () => { const r = await fetch(base + '/api/clases'); assert.equal(r.status, 200); assert.equal((await r.json())[0].nombre, 'Yoga'); });
+test('Missing registration fields', async () => { const r = await fetch(base + '/api/registro', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) }); assert.equal(r.status, 400); });
+test('Unknown route', async () => { const r = await fetch(base + '/api/inexistente'); assert.equal(r.status, 404); });

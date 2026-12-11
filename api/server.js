@@ -5,11 +5,12 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 const mysql = require('mysql2/promise');
 const ejs = require('ejs');
-const CONFIG = require('./config');
+
 const { hashPassword, verifyPassword } = require('./password');
 
+function createApp(db, CONFIG) {
 const app = express();
-const db = mysql.createPool(CONFIG.DB);
+
 
 app.disable("x-powered-by");
 
@@ -116,6 +117,15 @@ app.use((err, req, res, next) => {
   res.status(status).json({ error: status === 500 ? 'Error interno del servidor' : 'Peticion no valida' });
 });
 
+return app;
+}
+
+module.exports = { createApp };
+
+if (require.main === module) {
+const CONFIG = require('./config');
+const app = createApp(mysql.createPool(CONFIG.DB), CONFIG);
 app.listen(CONFIG.PUERTO, '10.77.30.10', () => {
   console.log(`gymnebula-api escuchando en http://10.77.30.10:${CONFIG.PUERTO}`);
 });
+}
