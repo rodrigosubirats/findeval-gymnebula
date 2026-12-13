@@ -1,15 +1,15 @@
 # INFORME — Auditoría de seguridad GymNebula
 **Módulo:** 5023 · Puesta en Producción Segura
 **Autor:** Rodrigo Subirats Mochales
-**Estado:** auditoría en curso · revisión T04.4.136 · 09/12/2026
-**Referencia de seguimiento:** CONTROL_GymNebula v0.27 preparada, §§3.11–3.18; HEAD local observado `d7dc0dc` (push pendiente).
+**Estado:** auditoría en curso · actualización C10 · 13/12/2026
+**Referencia de seguimiento:** CONTROL_GymNebula v0.46; fork `feature/separacion-admin`, commit C10 `119b2ef` publicado.
 **Referencia inicial:** `11758aa80481ddc3c67360f22b35152350a220fa` (`baseline-original`)
 **Alcance:** solo código y laboratorio autorizado; ningún objetivo externo.
 
 > Estructura basada en INFORME_GestiFAc_FINAL_REVISADO.md (resumen, metodología, matriz, fichas, regresión, pendientes, trazabilidad). No se trasladan sus hallazgos, cifras ni resultados.
 
 ## 0. Resumen ejecutivo
-La revisión estática inicial de ocho archivos (T03, 03/12/2026) registró trece candidatos C01–C13, incluidos C10 y C13 de lógica funcional con posible impacto de seguridad, y una incidencia funcional INC-01. Se mantiene la numeración original. A 08/12/2026 se ha ejecutado npm audit inicial y se han realizado pruebas locales de configuración, permisos, integración y registro/login.
+La revisión estática inicial de ocho archivos (T03, 03/12/2026) registró trece candidatos C01–C13, incluidos C10 y C13 de lógica funcional con posible impacto de seguridad, y una incidencia funcional INC-01. Se mantiene la numeración original. A 13/12/2026 C10 cuenta con una corrección desplegada y verificada en el flujo de duplicados; los demás estados y límites se detallan en las fichas y la sección 5.
 
 C01 y C02: eliminación de secretos fijos de la configuración activa, externalización y validación local; credencial de BD rotada y permisos comprobados. C06: plantilla fija y escape HTML, parche 04 versionado; prueba específica SSTI pendiente. C04: corrección de asignación de rol público, desplegada, probada en dos casos posteriores y registrada en el commit `a7f6b31`. La prueba anterior al parche y su limpieza fueron confirmadas por Rodrigo, pero falta su salida literal. No se acredita acceso administrativo mediante la cuenta de ensayo. INC-01: fallo de sintaxis reproducido y corregido. El resto de candidatos conserva el estado indicado en la matriz; no se presume explotación ni remediación.
 
@@ -184,11 +184,14 @@ Las severidades de C01, C02 y C04 que se indican a continuación son valoracione
 
 
 ### C10 — Integridad y lógica de reservas
-- Ubicación: api/setup.sql (tablas clases/reservas), api/server.js (POST /api/reservar), referencia base indicada. Salidas Get-Content aportadas por el usuario.
-- Flujo: identificador de clase recibido y usuario autenticado → INSERT reservas. El esquema no declara FK, unicidad de pareja usuario/clase ni restricciones CHECK de aforo; no hay triggers en el script. El código leído no comprueba disponibilidad ni descuenta plazas.
-- Impacto potencial: referencias huérfanas, duplicados, inconsistencia de plazas y sobreocupación; consecuencias reales pendientes de reproducción.
-- Propuesta: validar reglas del negocio, referencias y unicidad; coordinar disponibilidad e inserción mediante transacción; probar clase inexistente, duplicado, aforo completo, reserva válida y concurrencia. No aplicar sin revisar datos iniciales y migración.
-- Severidad, reproducción específica de C10, commit, reescaneo aplicable y regresión: pendientes. Se importó setup.sql una vez y se comprobaron 3 usuarios, 4 clases y 4 reservas (T04-APP-03); no se han ensayado aún las reglas de negocio ni la concurrencia.
+- Ubicación: `api/setup.sql` (tablas `clases`/`reservas`) y `api/server.js`, `POST /api/reservar`.
+- Hallazgo original: el flujo recibía `clase_id`, descontaba una plaza y después insertaba la reserva sin comprobar si el usuario ya tenía una para esa clase. El esquema observado no declara FK ni UNIQUE sobre (`usuario_id`,`clase_id`); tampoco se acreditó una restricción de concurrencia a nivel de base de datos.
+- Impacto: un mismo usuario podía generar reservas duplicadas y consumir plazas adicionales; siguen siendo riesgos separados las referencias huérfanas y la integridad estructural.
+- Corrección: commit `119b2ef` (`fix(api): prevent duplicate class reservations`), publicado en `feature/separacion-admin`. La ruta bloquea la fila de la clase con `SELECT ... FOR UPDATE`, comprueba la reserva existente dentro de la transacción y responde HTTP 409 con rollback antes de descontar plazas cuando ya existe. Si no existe, continúa con el decremento condicional, INSERT y commit.
+- Evidencia automatizada: `npm test`, 9/9, 0 fallos. La nueva prueba HTTP usa DB simulada y verifica 409, rollback, ausencia de commit y que el contador simulado no disminuye. No prueba MySQL real ni concurrencia.
+- Evidencia desplegada: archivos `server.js` e `integration.test.js` transferidos por SFTP e instalados en APP-GYM con SHA-256 coincidente entre Windows, transferencia e instalación; `node --check` correcto; servicio reiniciado y activo, `NRestarts=0`; `/api/salud` HTTP 200.
+- Reproducción real: POST `/api/reservar` autenticado para usuario ID 1 y clase ID 2, que ya tenía reserva, devolvió HTTP 409 `Ya tienes una reserva para esta clase`. Consulta posterior confirmó que las reservas históricas ID 2 y 11 seguían presentes y que `plazas_libres` observado después era 13. No se registró contador inmediatamente antes de la petición, por lo que la no disminución en MySQL real no se afirma como comparación pre/post.
+- Estado: corregido y verificado para el flujo de duplicado ensayado. No se borraron registros. Pendientes: índice UNIQUE/FK, pruebas de concurrencia contra MySQL real y comprobación de otras vías de escritura; no declarar integridad completa del esquema.
 
 **Evidencia adicional de C03:** setup.sql usa MD5 para cargar las cuentas de demostración; contraseñas conocidas presentes en el material original. No copiar valores a la documentación. Revisar migración y rotación antes de la entrega.
 
@@ -264,8 +267,9 @@ La configuración nueva depende de la provisión previa de la clave pública loc
 | `cadface` | Restringir listener a loopback para integración | ss local, salud/clases HTTP200; T04-APP-11/12/15 |
 | `a7f6b31` | C04: imponer rol cliente en registro público | Sintaxis, hash, despliegue, dos pruebas posteriores, limpieza; T04-APP-19–25 |
 | `cd0b058` | C06: separar plantilla EJS de entrada no confiable y aplicar escape HTML | Sintaxis, respaldo, integridad, despliegue, regresión funcional, escape HTML y revisión estática; T04.4.59–79 |
+| `119b2ef` | C10: rechazar nuevas reservas duplicadas mediante bloqueo de fila y comprobación dentro de transacción | Suite 9/9 (DB simulada), despliegue con SHA-256 coincidente y prueba MySQL real HTTP 409; reservas 2 y 11 conservadas. Sin prueba de concurrencia MySQL ni UNIQUE estructural |
 
-Todos los commits anteriores se observaron en el fork local; no se ha realizado push nuevo. No se modifica el original. Los cambios de configuración de servicios/BD se documentan aparte en la memoria técnica y el CONTROL; no se atribuyen a commits de código que no los contienen.
+Los commits históricos de esta tabla se observaron primero en el fork local; el parche C10 `119b2ef` tiene push confirmado a `origin/feature/separacion-admin`. No se modifica el original. Los cambios de configuración de servicios/BD se documentan aparte en la memoria técnica y el CONTROL; no se atribuyen a commits de código que no los contienen.
 
 La API se ejecuta mediante systemd con cuenta gymnebula, sin capacidades efectivas y NoNewPrivs=1 en la comprobación estable T04-APP-15; enable acreditado T04-APP-16. No se ha ensayado reinicio completo de VM ni restauración. Las pruebas manuales y el script puntual de registro/login no constituyen todavía la suite versionada de pruebas unitarias e integración exigida por el requisito 11. Reescaneo npm realizado; otros reescaneos SCA/SAST/DAST aplicables pendientes.
 
@@ -333,13 +337,82 @@ Eliminar variables no equivale a revocar los JWT emitidos.
 
 Los hashes de config.js y ambos manifiestos del ZIP coinciden con los registrados en el hilo. La prueba de login no registró directamente el código HTTP. No se acredita aislamiento negativo ni seguridad integral. Commit local del parche 05: `d7dc0dc43bffc379fec4e48ef35c1e9d4edc87bb`; árbol limpio y nueve commits por delante de origin/main comprobados. Push pendiente. Esta revisión documental posterior aún no está versionada.
 
+
+### 5.2. Actualización de correcciones y pruebas — 13/12/2026
+
+Esta subsección actualiza el estado de las fichas históricas C01–C13 con las pruebas y commits comunicados posteriormente. Cuando exista discrepancia, esta actualización describe el estado más reciente; no elimina la descripción del hallazgo original ni convierte una prueba parcial en cierre integral.
+
+| Candidato | Estado actualizado y evidencia | Límite / riesgo residual |
+|---|---|---|
+| C01 | Secretos externalizados de la configuración activa; configuración protegida y servicio usa cuenta `gymnebula`. | Revisión y rotación histórica completas no se deducen solo de la externalización. |
+| C02 | Credencial de BD externalizada/rotada; permisos de archivo y usuario de servicio revisados en evidencias previas. | No afirmar protección frente al compromiso del proceso ni cifrado integral del tráfico SQL. |
+| C03 | Scrypt incorporado para nuevas operaciones y pruebas unitarias de contraseña; esquema `password` ampliado a 255 caracteres. | El historial/esquema de cuentas antiguas y cualquier hash MD5 residual requieren migración/rotación controlada; no se declara migración universal. |
+| C04 | Registro público fuerza rol cliente; cambio recogido en `a7f6b31` y correcciones posteriores de autenticación/rol en `d93df2d`. | Pruebas puntuales no equivalen a revisión exhaustiva de todas las rutas administrativas. |
+| C05 | Consulta de reserva restringida por `r.usuario_id = ?`; reserva propia ID 1 HTTP 200 y reserva ajena ID 3 HTTP 404. Commit `d2358b1`. | Solo quedan acreditados los dos casos ensayados; revisar otras operaciones sobre objetos. |
+| C06 | Plantilla EJS fija y entrada tratada como dato con escape. El 13/12 `/api/diploma?texto=<%= 7*7 %>` devolvió HTTP 200 y `&lt;%= 7*7 %&gt;`; una entrada `<script>` también se devolvió escapada. | La prueba demuestra escape/no evaluación para esos vectores; no es una auditoría exhaustiva de SSTI/XSS ni reescaneo completo. |
+| C07 | La revisión del `server.js` desplegado no encontró middleware CORS permisivo y `HEAD /api/salud` no devolvió cabeceras `Access-Control-Allow-*` (CONTROL v0.44). | OPTIONS y prueba desde navegador/origen externo no acreditadas aquí. Estado parcial. |
+| C08 | Middleware inspeccionado: respuestas genéricas para 400/413/500 y registro interno del nombre del error, sin enviar `err.message`/`err.stack`. JSON malformado al endpoint de diploma devolvió HTTP 400 genérico. | El resultado HTTP 400 fue observado en la API; ampliar pruebas a errores 413/500 no acreditado en esta sesión. |
+| C09 | Rechazo sin token en ruta protegida HTTP 401; gestión de JWT inválido revisada en commit `d93df2d`. | No se conserva en esta actualización una matriz completa de tokens inválidos, expirados y firma incorrecta. |
+| C10 | Commit inicial `5ed75b5` incorporó transacción; parche posterior `119b2ef` bloquea la fila de clase y rechaza duplicados con HTTP 409 antes de descontar plazas. Suite 9/9 y prueba real desplegada. | No hay UNIQUE/FK estructural ni prueba de concurrencia contra MySQL real; dos reservas históricas se conservan. |
+| C11 | JWT mantenido en variable de memoria y enviado como Bearer; revisión estática no observó persistencia nueva en `localStorage`. | XSS durante sesión puede exponer el token en memoria; no equivale a cookie HttpOnly ni a revocación del JWT. |
+| C12 | Frontend usa `createElement` y `textContent`; revisión estática sin coincidencias `innerHTML` en el archivo examinado. | Prueba dinámica con valores de catálogo controlados por atacante no acreditada. |
+| C13 | Logout limpia `token` y `nombre` de almacenamiento heredado. Commit `d8902de`, publicado en `feature/separacion-admin`, desplegado en WEB-GYM con SHA-256 coincidente y prueba de interfaz posterior al despliegue. | Borrado local no revoca JWT ya emitidos en el servidor. |
+
+#### 5.2.1. Commits del fork confirmados el 13/12/2026
+
+| Commit | Cambio |
+|---|---|
+| `d93df2d` | Gestión de JWT inválidos y rol cliente. |
+| `d2358b1` | Autorización de reserva por propietario. |
+| `5ed75b5` | Contraseñas, errores y transacciones de reserva. |
+| `e681203` | Pruebas unitarias y de integración HTTP. |
+| `d8902de` | Limpieza de datos heredados de sesión en logout. |
+| `119b2ef` | C10: prevención de reservas duplicadas mediante bloqueo de fila y comprobación transaccional. |
+
+Antes de la actualización documental, Rodrigo comunicó `feature/separacion-admin...origin/feature/separacion-admin`, sin cambios pendientes. La comprobación posterior mostró `informe.md` modificado y sin errores de `git diff --check`; este cambio documental aún está pendiente de revisión y commit. El repositorio original no se modifica.
+
+#### 5.2.2. Suite automatizada (R11)
+
+`npm test` ejecutado con 9/9 pruebas satisfactorias y 0 fallos. La suite contiene pruebas unitarias de contraseña/scrypt y pruebas de integración HTTP con dependencias de BD simuladas. Cubre rutas y respuestas HTTP seleccionadas, no integra con una instancia MySQL real, no prueba concurrencia, aislamiento completo, todas las rutas administrativas ni recuperación. Las pruebas manuales contra MySQL real se documentan por separado y no deben confundirse con esta suite automatizada.
+
+#### 5.2.3. WAF / ModSecurity (R14)
+
+El 13/12 una petición de prueba SQLi recibió HTTP 403. La configuración inspeccionada en WEB-GYM indica `SecRuleEngine On`, `SecAuditEngine RelevantOnly` y registro serial en `/var/log/nginx/modsec_audit.log`. El registro de auditoría correlacionado identifica CRS 3.3.4: regla 942100 (detección SQLi/libinjection) y regla 949110 (bloqueo por puntuación de anomalía 8 frente a umbral 5), transacción `q7tbsvYv`. La regla 920350 aparece como advertencia por Host numérico, no como causa principal del bloqueo. Evidencia: salida HTTP y extracto del audit log aportados en la sesión guiada del 13/12.
+
+#### 5.2.4. Parche C10 — prevención de reservas duplicadas (13/12/2026)
+
+| Elemento | Evidencia |
+|---|---|
+| Commit | `119b2ef fix(api): prevent duplicate class reservations`, push confirmado a `origin/feature/separacion-admin`. |
+| Archivos | `api/server.js` y `api/test/integration.test.js`. |
+| Suite | `npm test`: 9 pruebas, 9 correctas, 0 fallidas. La prueba nueva utiliza DB simulada. |
+| Integridad de transferencia | `server.js`: `9395d0a3388eb09cf5412c745b89223cc9d6d84da0811a303d5e6a20f3cd90b8`; `integration.test.js`: `c7110d9931c6391f0948fc3a7547374bb4c98ed5fdbf3478007942d3a938e573`; hashes coincidentes en Windows, `/home/adminhv` e instalación. |
+| Instalación | APP-GYM, root:root, modo 0644; `node --check` de ambos archivos sin errores; respaldo previo de `server.js` conservado. |
+| Servicio y salud | `gymnebula-api` active/running, `NRestarts=0`; `/api/salud` HTTP 200 en `10.77.30.10:3000`. |
+| Prueba real | POST duplicado para usuario 1/clase 2: HTTP 409 y mensaje esperado. Consulta posterior confirmó reservas ID 2 y 11; plazas libres observadas: 13. |
+
+**Límites:** no se midió el contador inmediatamente antes de la petición real; la ausencia de decremento se verifica en la prueba simulada y se infiere del flujo transaccional del código para el caso duplicado. No se añadió UNIQUE ni FK; no se ensayó concurrencia contra MySQL real. Las dos reservas históricas se conservaron porque no se pudo determinar si la ID 11 era de prueba.
+
+### 5.3. Recuperación y copias — actualización 13/12/2026
+
+- API y MySQL estaban `active (running)` y `enabled`; ambos tienen `Restart=on-failure`. API: `RestartUSec=5s`; MySQL: `100ms`. Esto acredita configuración de recuperación de proceso, no recuperación ante caída de VM.
+- Existe `/var/backups/gymnebula-T04.4.706/gymnebula.sql`, 4,3 KB, `root:root`, modo 600. SHA-256 observado: `f61690b78723de4c69f5bc7ac05e7b1936153e27b7c5b325faef64a552b19c7d`.
+- Los temporizadores consultados no incluyen un backup específico de GymNebula. La copia T04.4.706 no se restauró durante esta comprobación. El CONTROL registra una restauración aislada anterior de otra copia (T04.4.795), que recuperó tres tablas, cinco usuarios, cuatro clases y cuatro reservas; no atribuir ese ensayo a la copia T04.4.706.
+- No se ha ensayado caída completa de WEB-GYM, APP-GYM o FW-GYM en esta actualización.
+
 ## 6. Riesgos residuales y tareas pendientes
-- C06: corrección de código aplicada, desplegada y versionada mediante el parche 04 (`cd0b058`). Regresión funcional, escape HTML y separación estática entre plantilla y datos verificados. Pendientes prueba dinámica específica de SSTI (EJS ya actualizado en parche 05), reescaneos aplicables y valoración definitiva de severidad. C03, C05, C07–C13: validar y remediar según impacto y dependencias; no se declaran resueltos.
-- Recuperar salida literal T04.4.45c; documentar reintento equivalente cuando proceda, sin repetir comprobaciones ya acreditadas. Validar JWT en rutas protegidas, no solo presencia del token.
-- Analizar avisos individuales del JSON original; actualización, regresión funcional y reescaneo npm ya realizados. Completar auditoría estática/dinámica y justificar hallazgos complejos.
-- Separar público/admin, mantener WAN cerrada, frontend mismo origen, autenticación adicional, pruebas negativas de aislamiento, bastionado, restauración y suite versionada. No publicar API vulnerable ni secretos.
-- C01/C02: revisar historial y rotación, verificar controles restantes. No confundir externalización con protección frente al compromiso del proceso.
-- Incorporar y revisar este informe en el fork local, después versionarlo y publicar únicamente material saneado. El requisito 12 está en curso; 13 y 14 tienen evidencias parciales, no cierre integral. No se declara seguridad ni cumplimiento por ausencia de resultados.
+
+1. **Infraestructura y flujos (R01–R07):** la aplicación y los servicios principales están desplegados; DNS/TLS/mTLS y reglas de segmentación tienen evidencias. La prueba desde WEB-GYM acredita acceso a API TCP/3000 y bloqueos correlacionados por OPNsense hacia MySQL TCP/3306 y administración TCP/8443. Falta integrar el esquema de red/tabla de flujos y el índice exacto de capturas; repetir en vivo un flujo permitido y uno denegado.
+2. **Bastionado (R08):** hay controles Nginx/ModSecurity observados (`autoindex off`, límite de cuerpo, timeouts, TLS, cabeceras y WAF), pero el checklist completo de clase, servidor por servidor, con equivalencia Apache→Nginx/Node, justificación y prueba no queda cerrado en el informe aportado.
+3. **Docker (R09):** no se usan contenedores en el despliegue principal. Decisión: instalación nativa con systemd para reducir capas y facilitar la defensa de procesos, permisos y red. No aplica experimento de puertos Docker porque no se despliegan contenedores; confirmar que ninguna herramienta auxiliar dentro del alcance use Docker antes de cerrar.
+4. **Continuidad (R10):** systemd reinicia procesos ante fallos; hay backups protegidos y una restauración aislada histórica de otra copia. No hay timer específico de backup GymNebula acreditado, ni restauración de la copia T04.4.706, ni prueba de caída de VM.
+5. **Testing (R11):** suite versionada `npm test` 9/9. Limitación: integración HTTP con BD simulada; no sustituye pruebas automatizadas contra MySQL real, concurrencia ni cobertura exhaustiva. Explicar esa limitación en defensa.
+6. **Auditoría (R12):** `informe.md` contiene metodología, matriz y fichas C01–C13; esta actualización reconcilia evidencias posteriores. Sigue pendiente completar severidad, explotación controlada y evidencia por candidato conforme al formato de clase, sin inventar explotación ni CVSS.
+7. **Fork y trazabilidad (R13):** fork `rodrigosubirats/findeval-gymnebula`, rama `feature/separacion-admin`; commits `d93df2d`, `d2358b1`, `5ed75b5`, `e681203`, `d8902de`. Último `status` comunicado limpio y sincronizado con origin.
+8. **Remediación (R14):** C05, C06, C10 y C13 tienen pruebas concretas descritas; bloqueo CRS 942100/949110 correlacionado. C07/C08/C09/C11/C12 tienen evidencias parciales. Reescaneos SAST/DAST adicionales y reintentos específicos no están completos para todos los candidatos. Los hallazgos complejos se mantienen como riesgo residual propuesto y justificado, no como corregidos.
+9. **Justificación (R15):** la documentación contiene decisiones y motivos de arquitectura, segmentación, TLS/mTLS, systemd y no uso de Docker. Falta consolidar una justificación trazable para cada flujo, puerto, regla y control en el PDF final y ensayar cambios en vivo.
+
+**Conclusión de estado:** no se declara cumplimiento integral de los 15 requisitos. El proyecto presenta un avance técnico sustancial, pero varios requisitos están parcialmente acreditados y la defensa presencial sigue siendo obligatoria. La aceptación final depende de demostración en vivo, no solo de este informe.
 
 ## 7. Referencias y trazabilidad
 - Original: https://github.com/andriufit/findeval-gymnebula
@@ -350,3 +423,7 @@ Los hashes de config.js y ambos manifiestos del ZIP coinciden con los registrado
 - Evidencias del parche 04 (C06), 08/12/2026: revisión del código, corrección, validación sintáctica, hashes, respaldo, transferencia, despliegue, reinicio, regresión funcional, escape HTML, revisión estática y versionado local; T04.4.59–79 del hilo de ejecución guiada. Commit `cd0b058e4747f111f8e59ec0a322cea87e7841ea`. La huella SSH se verificó después de su aceptación inicial y coincidió con la del servidor. No se ha realizado push ni se ha ensayado la restauración del respaldo.
 
 - Parche 05: T04-APP-28–37, índice y resumen `../evidencias/T04_09-12-2026_Parche05_Cierre_tecnico.txt`, SHA256 `3db0ee2d9609f9b54b3bc3b76b5129c80793008776f11deac283de68d857ce4e`. Índice guardado y verificado en el hilo. No se ha ensayado restauración.
+
+- Actualización 13/12/2026: pruebas C05/C06/C08/C10/C13, auditoría WAF CRS y estado de systemd/backup documentados en §5.2–5.3; commits y rama sincronizada según salidas de Git comunicadas por Rodrigo.
+- Evidencia WAF: transacción `q7tbsvYv`, CRS 3.3.4, reglas 942100 y 949110; salida HTTP 403 y audit log aportados en la sesión guiada. No se conserva en este paquete el archivo de log completo, por lo que la evidencia original debe mantenerse en el repositorio local de evidencias.
+- Backup T04.4.706: SHA-256 `f61690b78723de4c69f5bc7ac05e7b1936153e27b7c5b325faef64a552b19c7d`; hash registrado como evidencia de integridad, no de restauración.
