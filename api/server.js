@@ -73,16 +73,49 @@ app.get('/api/clases', asyncHandler(async (req, res) => {
 
 app.post('/api/reservar', auth, asyncHandler(async (req, res) => {
   const claseId = Number(req.body && req.body.clase_id);
-  if (!Number.isSafeInteger(claseId) || claseId <= 0) return res.status(400).json({ error: 'Clase no valida' });
+  if (!Number.isSafeInteger(claseId) || claseId <= 0) {
+    return res.status(400).json({ error: 'Clase no valida' });
+  }
+
   const conn = await db.getConnection();
   try {
     await conn.beginTransaction();
-    const [cambio] = await conn.query('UPDATE clases SET plazas_libres = plazas_libres - 1 WHERE id = ? AND plazas_libres > 0', [claseId]);
+
+    const [clases] = await conn.query(
+      'SELECT id FROM clases WHERE id = ? FOR UPDATE',
+      [claseId]
+    );
+
+    if (clases.length !== 1) {
+      await conn.rollback();
+      return res.status(409).json({ error: 'Clase no disponible' });
+    }
+
+    const [existente] = await conn.query(
+      'SELECT id FROM reservas WHERE usuario_id = ? AND clase_id = ? LIMIT 1',
+      [req.user.sub, claseId]
+    );
+
+    if (existente.length) {
+      await conn.rollback();
+      return res.status(409).json({ error: 'Ya tienes una reserva para esta clase' });
+    }
+
+    const [cambio] = await conn.query(
+      'UPDATE clases SET plazas_libres = plazas_libres - 1 WHERE id = ? AND plazas_libres > 0',
+      [claseId]
+    );
+
     if (cambio.affectedRows !== 1) {
       await conn.rollback();
       return res.status(409).json({ error: 'Clase no disponible' });
     }
-    const [ok] = await conn.query('INSERT INTO reservas (usuario_id, clase_id) VALUES (?,?)', [req.user.sub, claseId]);
+
+    const [ok] = await conn.query(
+      'INSERT INTO reservas (usuario_id, clase_id) VALUES (?,?)',
+      [req.user.sub, claseId]
+    );
+
     await conn.commit();
     return res.status(201).json({ id: ok.insertId });
   } catch (err) {
