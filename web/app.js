@@ -108,9 +108,7 @@ function diploma() {
 function salir() {
   token = null;
   nombre = null;
+  localStorage.removeItem('token');
+  localStorage.removeItem('nombre');
   location.reload();
 }
-
-// Eliminar los datos persistentes de versiones anteriores
-localStorage.removeItem('token');
-localStorage.removeItem('nombre');
